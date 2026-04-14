@@ -4,6 +4,8 @@ import Login from "./pages/Login";
 import Dashboard from "./pages/Dashboard";
 import Vote from "./pages/Vote";
 import Results from "./pages/Results";
+import Profile from "./pages/Profile";
+import Stats from "./pages/Stats";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import AdminEdition from "./pages/admin/AdminEdition";
 import AdminUsers from "./pages/admin/AdminUsers";
@@ -25,6 +27,8 @@ export default function App() {
       <Route path="/dashboard" element={<PrivateRoute><Dashboard /></PrivateRoute>} />
       <Route path="/vote/:editionId" element={<PrivateRoute><Vote /></PrivateRoute>} />
       <Route path="/results/:editionId" element={<PrivateRoute><Results /></PrivateRoute>} />
+      <Route path="/profile" element={<PrivateRoute><Profile /></PrivateRoute>} />
+      <Route path="/stats" element={<PrivateRoute><Stats /></PrivateRoute>} />
       <Route path="/admin" element={<PrivateRoute><AdminRoute><AdminDashboard /></AdminRoute></PrivateRoute>} />
       <Route path="/admin/edition/:editionId" element={<PrivateRoute><AdminRoute><AdminEdition /></AdminRoute></PrivateRoute>} />
       <Route path="/admin/users" element={<PrivateRoute><AdminRoute><AdminUsers /></AdminRoute></PrivateRoute>} />

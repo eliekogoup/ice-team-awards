@@ -12,6 +12,8 @@ export default function Navbar() {
     navigate("/login");
   }
 
+  const initials = profile?.displayName?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "?";
+
   return (
     <nav className="bg-gray-900 border-b border-gray-800 px-6 py-4">
       <div className="max-w-5xl mx-auto flex items-center justify-between">
@@ -24,6 +26,9 @@ export default function Navbar() {
             </div>
             <span className="text-white font-bold text-sm">Ice Team Awards</span>
           </Link>
+          <Link to="/stats" className="text-sm text-gray-400 hover:text-white transition">
+            Statistiques
+          </Link>
           {profile?.role === "admin" && (
             <Link to="/admin" className="text-sm text-gray-400 hover:text-white transition">
               Administration
@@ -31,11 +36,10 @@ export default function Navbar() {
           )}
         </div>
         <div className="flex items-center gap-4">
-          <span className="text-sm text-gray-400">{profile?.displayName}</span>
-          <button
-            onClick={handleLogout}
-            className="text-sm text-gray-400 hover:text-white transition"
-          >
+          <Link to="/profile" className="w-8 h-8 rounded-full bg-indigo-600/20 flex items-center justify-center text-xs font-semibold text-indigo-400 hover:bg-indigo-600/40 transition">
+            {initials}
+          </Link>
+          <button onClick={handleLogout} className="text-sm text-gray-400 hover:text-white transition">
             Déconnexion
           </button>
         </div>

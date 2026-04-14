@@ -16,6 +16,8 @@ export default function Results() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("results");
   const [selectedQuestion, setSelectedQuestion] = useState(0);
+  const [revealedIndex, setRevealedIndex] = useState(null);
+  const [animating, setAnimating] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -62,9 +64,18 @@ export default function Results() {
     return name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2) || "?";
   }
 
-  const medalColor = ["text-yellow-400", "text-gray-300", "text-amber-600"];
-  const medalBg = ["bg-yellow-400/10", "bg-gray-400/10", "bg-amber-600/10"];
-  const medals = ["1er", "2e", "3e"];
+  function handleReveal(idx) {
+    if (animating) return;
+    setAnimating(true);
+    setRevealedIndex(idx);
+    setTimeout(() => setAnimating(false), 800);
+  }
+
+  const podiumColors = [
+    { bg: "bg-yellow-400/20", border: "border-yellow-400/40", text: "text-yellow-400", label: "1er", height: "h-24" },
+    { bg: "bg-gray-400/20", border: "border-gray-400/40", text: "text-gray-300", label: "2e", height: "h-16" },
+    { bg: "bg-amber-600/20", border: "border-amber-600/40", text: "text-amber-600", label: "3e", height: "h-12" },
+  ];
 
   if (loading) return (
     <div className="min-h-screen bg-gray-950 flex items-center justify-center">
@@ -76,7 +87,6 @@ export default function Results() {
     <div className="min-h-screen bg-gray-950">
       <Navbar />
       <div className="max-w-3xl mx-auto px-6 py-10">
-
         <div className="mb-8">
           <h1 className="text-3xl font-bold text-white">{edition?.title}</h1>
           <p className="text-gray-400 mt-1">{results.length} catégories · {votes.length} votants</p>
@@ -87,7 +97,7 @@ export default function Results() {
             onClick={() => setActiveTab("results")}
             className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition ${activeTab === "results" ? "bg-indigo-600 text-white" : "text-gray-400 hover:text-white"}`}
           >
-            Classements
+            Podium
           </button>
           <button
             onClick={() => setActiveTab("detail")}
@@ -98,32 +108,82 @@ export default function Results() {
         </div>
 
         {activeTab === "results" && (
-          <div className="space-y-6">
+          <div className="space-y-4">
             {results.map(({ question, sorted }, qi) => (
-              <div key={qi} className="bg-gray-900 rounded-2xl border border-gray-800 p-6">
-                <h2 className="text-lg font-bold text-white mb-4">{question}</h2>
-                <div className="space-y-2">
-                  {sorted.map(({ id, pts, member }, idx) => {
-                    const initials = getInitials(member?.displayName);
-                    const isTop3 = idx < 3;
-                    return (
-                      <div key={id} className={`flex items-center gap-3 rounded-xl px-4 py-3 ${isTop3 ? "bg-gray-800" : "bg-gray-800/40"}`}>
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${isTop3 ? medalBg[idx] : "bg-gray-700/50"}`}>
-                          <span className={isTop3 ? medalColor[idx] : "text-gray-500"}>
-                            {isTop3 ? medals[idx] : idx + 1}
+              <div key={qi} className="bg-gray-900 rounded-2xl border border-gray-800 overflow-hidden">
+                <button
+                  onClick={() => handleReveal(revealedIndex === qi ? null : qi)}
+                  className="w-full px-6 py-4 flex items-center justify-between hover:bg-gray-800/50 transition"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs font-semibold text-indigo-400 bg-indigo-600/10 border border-indigo-500/20 px-2 py-1 rounded-full">
+                      Q{qi + 1}
+                    </span>
+                    <h2 className="text-white font-semibold text-left">{question}</h2>
+                  </div>
+                  <svg
+                    className={`w-5 h-5 text-gray-500 transition-transform ${revealedIndex === qi ? "rotate-180" : ""}`}
+                    fill="none" stroke="currentColor" viewBox="0 0 24 24"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+
+                {revealedIndex === qi && (
+                  <div className="px-6 pb-6">
+                    <div className="flex items-end justify-center gap-4 mb-6 pt-4">
+                      {[sorted[1], sorted[0], sorted[2]].map((entry, displayIdx) => {
+                        const realIdx = displayIdx === 0 ? 1 : displayIdx === 1 ? 0 : 2;
+                        const style = podiumColors[realIdx];
+                        if (!entry) return <div key={displayIdx} className="w-24" />;
+                        const initials = getInitials(entry.member?.displayName);
+                        return (
+                          <div
+                            key={entry.id}
+                            className="flex flex-col items-center gap-2"
+                            style={{
+                              animation: `podiumRise 0.6s ease-out ${realIdx * 0.15}s both`
+                            }}
+                          >
+                            <div className={`w-10 h-10 rounded-full ${style.bg} border ${style.border} flex items-center justify-center text-sm font-bold ${style.text}`}>
+                              {initials}
+                            </div>
+                            <span className="text-xs text-gray-300 font-medium text-center max-w-16 truncate">
+                              {entry.member?.displayName?.split(" ")[0]}
+                            </span>
+                            <div className={`w-20 ${style.height} ${style.bg} border ${style.border} rounded-t-xl flex items-center justify-center`}>
+                              <span className={`text-lg font-bold ${style.text}`}>{style.label}</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-2 mt-4">
+                      {sorted.map(({ id, pts, member }, idx) => (
+                        <div key={id} className={`flex items-center gap-3 rounded-xl px-4 py-2.5 ${idx < 3 ? "bg-gray-800" : "bg-gray-800/40"}`}>
+                          <span className={`text-sm font-bold w-5 text-center ${idx === 0 ? "text-yellow-400" : idx === 1 ? "text-gray-300" : idx === 2 ? "text-amber-600" : "text-gray-600"}`}>
+                            {idx + 1}
                           </span>
+                          <div className="w-7 h-7 rounded-full bg-indigo-600/20 flex items-center justify-center text-xs font-semibold text-indigo-400">
+                            {getInitials(member?.displayName)}
+                          </div>
+                          <span className="flex-1 text-white text-sm">{member?.displayName || "Inconnu"}</span>
+                          <span className="text-sm text-gray-500">{pts} pts</span>
                         </div>
-                        <div className="w-8 h-8 rounded-full bg-indigo-600/20 flex items-center justify-center text-xs font-semibold text-indigo-400">
-                          {initials}
-                        </div>
-                        <span className="flex-1 text-white text-sm font-medium">{member?.displayName || "Inconnu"}</span>
-                        <span className="text-sm text-gray-500">{pts} pts</span>
-                      </div>
-                    );
-                  })}
-                </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
+
+            <style>{`
+              @keyframes podiumRise {
+                from { opacity: 0; transform: translateY(30px); }
+                to { opacity: 1; transform: translateY(0); }
+              }
+            `}</style>
           </div>
         )}
 
@@ -141,12 +201,11 @@ export default function Results() {
               ))}
             </div>
 
-            <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6 mb-4">
+            <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6">
               <h2 className="text-lg font-bold text-white mb-1">
                 {edition?.questions[selectedQuestion]}
               </h2>
-              <p className="text-sm text-gray-500 mb-6">Classement de chaque votant pour cette catégorie</p>
-
+              <p className="text-sm text-gray-500 mb-6">Classement de chaque votant</p>
               <div className="space-y-5">
                 {votes.map(vote => {
                   const voterName = getMemberName(vote.voterId);
@@ -164,7 +223,7 @@ export default function Results() {
                         {ranking.map((memberId, idx) => (
                           <div key={memberId} className="flex items-center gap-3">
                             <span className="text-xs text-gray-600 w-4 text-right">{idx + 1}.</span>
-                            <div className="w-5 h-5 rounded-full bg-gray-700 flex items-center justify-center">
+                            <div className="w-5 h-5 rounded-full bg-gray-700 flex items-center justify-center" style={{minWidth:"20px"}}>
                               <span className="text-gray-400" style={{fontSize:"9px"}}>{getInitials(getMemberName(memberId))}</span>
                             </div>
                             <span className="text-sm text-gray-300">{getMemberName(memberId)}</span>
@@ -182,7 +241,7 @@ export default function Results() {
 
         <button
           onClick={() => navigate("/dashboard")}
-          className="mt-4 w-full py-3 rounded-xl border border-gray-700 text-gray-300 hover:bg-gray-800 transition font-semibold"
+          className="mt-6 w-full py-3 rounded-xl border border-gray-700 text-gray-300 hover:bg-gray-800 transition font-semibold"
         >
           Retour au dashboard
         </button>
