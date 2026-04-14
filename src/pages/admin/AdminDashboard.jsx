@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, getDocs, addDoc, deleteDoc, doc } from "firebase/firestore";
+import { collection, getDocs, addDoc, deleteDoc, doc, getDoc } from "firebase/firestore";
 import { db } from "../../firebase";
 import { Link } from "react-router-dom";
 import Navbar from "../../components/Navbar";
@@ -8,11 +8,13 @@ export default function AdminDashboard() {
   const [editions, setEditions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [duplicating, setDuplicating] = useState(null);
   const [newTitle, setNewTitle] = useState("");
 
   async function fetchEditions() {
     const snap = await getDocs(collection(db, "editions"));
-    setEditions(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+    setEditions(snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => b.createdAt?.toMillis() - a.createdAt?.toMillis()));
     setLoading(false);
   }
 
@@ -31,6 +33,23 @@ export default function AdminDashboard() {
     });
     setNewTitle("");
     setCreating(false);
+    fetchEditions();
+  }
+
+  async function handleDuplicate(id) {
+    setDuplicating(id);
+    const snap = await getDoc(doc(db, "editions", id));
+    if (!snap.exists()) return;
+    const source = snap.data();
+    await addDoc(collection(db, "editions"), {
+      title: `${source.title} (copie)`,
+      status: "draft",
+      allowSelfVote: source.allowSelfVote || false,
+      questions: source.questions || [],
+      participants: [],
+      createdAt: new Date()
+    });
+    setDuplicating(null);
     fetchEditions();
   }
 
@@ -105,6 +124,13 @@ export default function AdminDashboard() {
                 >
                   Gérer
                 </Link>
+                <button
+                  onClick={() => handleDuplicate(edition.id)}
+                  disabled={duplicating === edition.id}
+                  className="px-4 py-2 rounded-xl border border-gray-700 text-gray-300 hover:bg-gray-800 text-sm font-semibold transition disabled:opacity-50"
+                >
+                  {duplicating === edition.id ? "Copie..." : "Dupliquer"}
+                </button>
                 <button
                   onClick={() => handleDelete(edition.id)}
                   className="px-4 py-2 rounded-xl border border-red-500/20 text-red-400 hover:bg-red-500/10 text-sm font-semibold transition"
