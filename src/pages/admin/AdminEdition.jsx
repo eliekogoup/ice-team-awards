@@ -9,15 +9,21 @@ export default function AdminEdition() {
   const navigate = useNavigate();
   const [edition, setEdition] = useState(null);
   const [allUsers, setAllUsers] = useState([]);
+  const [voterIds, setVoterIds] = useState([]);
   const [newQuestion, setNewQuestion] = useState("");
   const [saving, setSaving] = useState(false);
 
   async function fetchData() {
     const edSnap = await getDoc(doc(db, "editions", editionId));
     if (!edSnap.exists()) return navigate("/admin");
-    setEdition({ id: edSnap.id, ...edSnap.data() });
+    const ed = { id: edSnap.id, ...edSnap.data() };
+    setEdition(ed);
+
     const usersSnap = await getDocs(collection(db, "users"));
     setAllUsers(usersSnap.docs.map(d => ({ id: d.id, ...d.data() })));
+
+    const votesSnap = await getDocs(collection(db, "editions", editionId, "votes"));
+    setVoterIds(votesSnap.docs.map(d => d.id));
   }
 
   useEffect(() => { fetchData(); }, [editionId]);
@@ -61,7 +67,16 @@ export default function AdminEdition() {
     await saveField("status", status);
   }
 
-  if (!edition) return <div className="min-h-screen bg-gray-950 flex items-center justify-center"><p className="text-gray-400">Chargement...</p></div>;
+  if (!edition) return (
+    <div className="min-h-screen bg-gray-950 flex items-center justify-center">
+      <p className="text-gray-400">Chargement...</p>
+    </div>
+  );
+
+  const participants = allUsers.filter(u => edition.participants?.includes(u.id));
+  const votedCount = participants.filter(u => voterIds.includes(u.id)).length;
+  const totalCount = participants.length;
+  const allVoted = totalCount > 0 && votedCount === totalCount;
 
   return (
     <div className="min-h-screen bg-gray-950">
@@ -78,6 +93,7 @@ export default function AdminEdition() {
         <p className="text-gray-400 mb-8">Configure cette édition avant d'ouvrir les votes.</p>
 
         <div className="space-y-6">
+
           <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6">
             <h2 className="text-sm font-semibold text-gray-400 mb-4">Statut & paramètres</h2>
             <div className="flex flex-wrap gap-3 mb-4">
@@ -113,7 +129,11 @@ export default function AdminEdition() {
                 placeholder="Ex : Qui est le plus généreux ?"
                 className="flex-1 px-4 py-3 rounded-xl bg-gray-800 border border-gray-700 text-white placeholder-gray-500 focus:outline-none focus:border-indigo-500 transition text-sm"
               />
-              <button onClick={addQuestion} disabled={!newQuestion.trim()} className="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition disabled:opacity-50">
+              <button
+                onClick={addQuestion}
+                disabled={!newQuestion.trim()}
+                className="px-4 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-semibold transition disabled:opacity-50"
+              >
                 Ajouter
               </button>
             </div>
@@ -133,10 +153,46 @@ export default function AdminEdition() {
           </div>
 
           <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6">
-            <h2 className="text-sm font-semibold text-gray-400 mb-4">Participants ({edition.participants?.length || 0})</h2>
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="text-sm font-semibold text-gray-400">
+                Participants ({totalCount})
+              </h2>
+              {edition.status === "open" && totalCount > 0 && (
+                <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <div className={`w-2 h-2 rounded-full ${allVoted ? "bg-green-400" : "bg-amber-400"}`} />
+                    <span className={`text-xs font-semibold ${allVoted ? "text-green-400" : "text-amber-400"}`}>
+                      {votedCount}/{totalCount} ont voté
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {edition.status === "open" && totalCount > 0 && (
+              <div className="mb-4">
+                <div className="w-full bg-gray-800 rounded-full h-1.5 mb-1">
+                  <div
+                    className={`h-1.5 rounded-full transition-all ${allVoted ? "bg-green-500" : "bg-amber-500"}`}
+                    style={{ width: `${Math.round((votedCount / totalCount) * 100)}%` }}
+                  />
+                </div>
+                {allVoted ? (
+                  <p className="text-xs text-green-400 mt-2">
+                    Tout le monde a voté — tu peux clôturer l'édition.
+                  </p>
+                ) : (
+                  <p className="text-xs text-gray-500 mt-2">
+                    En attente de {totalCount - votedCount} vote{totalCount - votedCount > 1 ? "s" : ""}.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2">
               {allUsers.map(u => {
                 const isIn = edition.participants?.includes(u.id);
+                const hasVoted = voterIds.includes(u.id);
                 const initials = u.displayName?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
                 return (
                   <div key={u.id} className="flex items-center gap-3 bg-gray-800 rounded-xl px-4 py-3">
@@ -147,6 +203,11 @@ export default function AdminEdition() {
                       <p className="text-white text-sm font-medium">{u.displayName}</p>
                       <p className="text-gray-500 text-xs">{u.email}</p>
                     </div>
+                    {isIn && edition.status === "open" && (
+                      <span className={`text-xs px-2 py-1 rounded-full border ${hasVoted ? "bg-green-500/10 text-green-400 border-green-500/20" : "bg-amber-500/10 text-amber-400 border-amber-500/20"}`}>
+                        {hasVoted ? "A voté" : "En attente"}
+                      </span>
+                    )}
                     <span className={`text-xs px-2 py-1 rounded-full border ${u.role === "admin" ? "bg-purple-500/10 text-purple-400 border-purple-500/20" : "bg-gray-700/50 text-gray-400 border-gray-700"}`}>
                       {u.role === "admin" ? "Admin" : "Membre"}
                     </span>
@@ -161,6 +222,7 @@ export default function AdminEdition() {
               })}
             </div>
           </div>
+
         </div>
       </div>
     </div>
