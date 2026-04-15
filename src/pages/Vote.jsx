@@ -4,6 +4,54 @@ import { doc, getDoc, setDoc, collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 import { useAuth } from "../context/AuthContext";
 import Navbar from "../components/Navbar";
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  verticalListSortingStrategy,
+  useSortable,
+  arrayMove,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+
+function SortableItem({ id, index, name }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  const initials = name?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={{
+        transform: CSS.Transform.toString(transform),
+        transition,
+        opacity: isDragging ? 0.5 : 1,
+        zIndex: isDragging ? 50 : "auto",
+      }}
+      className={`flex items-center gap-3 rounded-xl px-4 py-3 select-none ${isDragging ? "bg-indigo-600/20 border border-indigo-500/30" : "bg-gray-800"}`}
+    >
+      <span className="text-lg font-bold text-gray-600 w-6 text-center">{index + 1}</span>
+      <div className="w-8 h-8 rounded-full bg-indigo-600/20 flex items-center justify-center text-xs font-semibold text-indigo-400 flex-shrink-0">
+        {initials}
+      </div>
+      <span className="flex-1 text-white text-sm font-medium">{name}</span>
+      <div
+        {...attributes}
+        {...listeners}
+        className="text-gray-500 hover:text-white transition p-2 cursor-grab active:cursor-grabbing touch-none"
+      >
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8h16M4 16h16" />
+        </svg>
+      </div>
+    </div>
+  );
+}
 
 export default function Vote() {
   const { editionId } = useParams();
@@ -17,6 +65,11 @@ export default function Vote() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 100, tolerance: 5 } })
+  );
 
   useEffect(() => {
     async function load() {
@@ -34,9 +87,8 @@ export default function Vote() {
 
       const voteSnap = await getDoc(doc(db, "editions", editionId, "votes", user.uid));
       if (voteSnap.exists()) {
-        const existingRankings = voteSnap.data().rankings;
         setExistingVote(voteSnap.data());
-        setRankings(existingRankings);
+        setRankings(voteSnap.data().rankings);
       } else {
         const initRankings = {};
         ed.questions.forEach((_, i) => { initRankings[i] = members.map(m => m.id); });
@@ -47,19 +99,13 @@ export default function Vote() {
     load();
   }, [editionId, user]);
 
-  function moveUp(questionIdx, memberIdx) {
-    if (memberIdx === 0) return;
-    const newR = [...rankings[questionIdx]];
-    [newR[memberIdx - 1], newR[memberIdx]] = [newR[memberIdx], newR[memberIdx - 1]];
-    setRankings({ ...rankings, [questionIdx]: newR });
-  }
-
-  function moveDown(questionIdx, memberIdx) {
-    const arr = rankings[questionIdx];
-    if (memberIdx === arr.length - 1) return;
-    const newR = [...arr];
-    [newR[memberIdx], newR[memberIdx + 1]] = [newR[memberIdx + 1], newR[memberIdx]];
-    setRankings({ ...rankings, [questionIdx]: newR });
+  function handleDragEnd(event) {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const current = rankings[currentQ];
+    const oldIndex = current.indexOf(active.id);
+    const newIndex = current.indexOf(over.id);
+    setRankings({ ...rankings, [currentQ]: arrayMove(current, oldIndex, newIndex) });
   }
 
   async function handleSubmit() {
@@ -110,7 +156,7 @@ export default function Vote() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
             </svg>
             <p className="text-amber-400 text-sm">
-              Tu as déjà voté pour cette édition. Tu peux modifier tes votes tant qu'elle n'est pas clôturée.
+              Tu modifies tes votes. Les changements seront sauvegardés à la dernière étape.
             </p>
           </div>
         )}
@@ -130,36 +176,28 @@ export default function Vote() {
 
         <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6 mb-6">
           <h2 className="text-xl font-bold text-white mb-1">{question}</h2>
-          <p className="text-sm text-gray-500 mb-6">Classe les membres du plus au moins.</p>
+          <p className="text-sm text-gray-500 mb-6">
+            Glisse les membres pour les classer du plus au moins.
+          </p>
 
-          <div className="space-y-2">
-            {currentRanking.map((memberId, idx) => {
-              const member = participants.find(p => p.id === memberId);
-              if (!member) return null;
-              const initials = member.displayName?.split(" ").map(n => n[0]).join("").toUpperCase().slice(0, 2);
-              return (
-                <div key={memberId} className="flex items-center gap-3 bg-gray-800 rounded-xl px-4 py-3">
-                  <span className="text-lg font-bold text-gray-600 w-6 text-center">{idx + 1}</span>
-                  <div className="w-8 h-8 rounded-full bg-indigo-600/20 flex items-center justify-center text-xs font-semibold text-indigo-400">
-                    {initials}
-                  </div>
-                  <span className="flex-1 text-white text-sm font-medium">{member.displayName}</span>
-                  <div className="flex flex-col gap-1">
-                    <button onClick={() => moveUp(currentQ, idx)} className="text-gray-500 hover:text-white transition p-1">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" />
-                      </svg>
-                    </button>
-                    <button onClick={() => moveDown(currentQ, idx)} className="text-gray-500 hover:text-white transition p-1">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+          <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            <SortableContext items={currentRanking} strategy={verticalListSortingStrategy}>
+              <div className="space-y-2">
+                {currentRanking.map((memberId, idx) => {
+                  const member = participants.find(p => p.id === memberId);
+                  if (!member) return null;
+                  return (
+                    <SortableItem
+                      key={memberId}
+                      id={memberId}
+                      index={idx}
+                      name={member.displayName}
+                    />
+                  );
+                })}
+              </div>
+            </SortableContext>
+          </DndContext>
         </div>
 
         <div className="flex gap-3">
