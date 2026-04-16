@@ -14,7 +14,7 @@ export default function Results() {
   const [votes, setVotes] = useState([]);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("results");
+  const [activeTab, setActiveTab] = useState("overview");
   const [selectedQuestion, setSelectedQuestion] = useState(0);
   const [revealedIndex, setRevealedIndex] = useState(null);
   const [animating, setAnimating] = useState(false);
@@ -67,8 +67,31 @@ export default function Results() {
   function handleReveal(idx) {
     if (animating) return;
     setAnimating(true);
-    setRevealedIndex(idx);
+    setRevealedIndex(revealedIndex === idx ? null : idx);
     setTimeout(() => setAnimating(false), 800);
+  }
+
+  // Calcul du récap par membre pour l'onglet vue globale
+  function getMemberOverview() {
+    const overview = {};
+    edition?.participants?.forEach(pid => {
+      overview[pid] = { wins: 0, podiums: 0, categories: [] };
+    });
+    results.forEach(({ question, sorted }) => {
+      sorted.forEach(({ id, pts }, rank) => {
+        if (!overview[id]) return;
+        if (rank === 0) {
+          overview[id].wins++;
+          overview[id].categories.push({ question, rank: 1, pts });
+        } else if (rank < 3) {
+          overview[id].podiums++;
+          overview[id].categories.push({ question, rank: rank + 1, pts });
+        }
+      });
+    });
+    return Object.entries(overview)
+      .map(([id, data]) => ({ id, member: members.find(m => m.id === id), ...data }))
+      .sort((a, b) => b.wins - a.wins || b.podiums - a.podiums);
   }
 
   const podiumColors = [
@@ -77,11 +100,18 @@ export default function Results() {
     { bg: "bg-amber-600/20", border: "border-amber-600/40", text: "text-amber-600", label: "3e", height: "h-12" },
   ];
 
+  const rankColors = ["text-yellow-400", "text-gray-300", "text-amber-600"];
+  const rankBg = ["bg-yellow-400/10", "bg-gray-400/10", "bg-amber-600/10"];
+  const rankBorder = ["border-yellow-400/40", "border-gray-400/40", "border-amber-600/40"];
+  const rankLabel = ["1er", "2e", "3e"];
+
   if (loading) return (
     <div className="min-h-screen bg-gray-950 flex items-center justify-center">
       <p className="text-gray-400">Chargement...</p>
     </div>
   );
+
+  const memberOverview = getMemberOverview();
 
   return (
     <div className="min-h-screen bg-gray-950">
@@ -94,10 +124,16 @@ export default function Results() {
 
         <div className="flex gap-2 mb-8 bg-gray-900 rounded-xl p-1 border border-gray-800">
           <button
+            onClick={() => setActiveTab("overview")}
+            className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition ${activeTab === "overview" ? "bg-indigo-600 text-white" : "text-gray-400 hover:text-white"}`}
+          >
+            Vue globale
+          </button>
+          <button
             onClick={() => setActiveTab("results")}
             className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition ${activeTab === "results" ? "bg-indigo-600 text-white" : "text-gray-400 hover:text-white"}`}
           >
-            Podium
+            Podiums
           </button>
           <button
             onClick={() => setActiveTab("detail")}
@@ -106,6 +142,94 @@ export default function Results() {
             Détail des votes
           </button>
         </div>
+
+        {activeTab === "overview" && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {memberOverview.slice(0, 3).map((m, idx) => (
+                <div key={m.id} className={`bg-gray-900 rounded-2xl border p-5 ${idx === 0 ? "border-yellow-400/30" : "border-gray-800"}`}>
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold ${rankBg[idx]} border ${rankBorder[idx]}`}>
+                      <span className={rankColors[idx]}>{getInitials(m.member?.displayName)}</span>
+                    </div>
+                    <div>
+                      <p className="text-white font-semibold text-sm">{m.member?.displayName}</p>
+                      <p className={`text-xs font-bold ${rankColors[idx]}`}>{rankLabel[idx]} de l'édition</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="bg-gray-800 rounded-xl p-3 text-center">
+                      <p className="text-xl font-bold text-white">{m.wins}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">Victoire{m.wins > 1 ? "s" : ""}</p>
+                    </div>
+                    <div className="bg-gray-800 rounded-xl p-3 text-center">
+                      <p className="text-xl font-bold text-white">{m.wins + m.podiums}</p>
+                      <p className="text-xs text-gray-500 mt-0.5">Podium{m.wins + m.podiums > 1 ? "s" : ""}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6">
+              <h2 className="text-sm font-semibold text-gray-400 mb-4">Classement général de l'édition</h2>
+              <div className="space-y-2">
+                {memberOverview.map((m, idx) => (
+                  <div key={m.id} className={`flex items-center gap-3 rounded-xl px-4 py-3 ${idx < 3 ? "bg-gray-800" : "bg-gray-800/40"}`}>
+                    <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${idx < 3 ? `${rankBg[idx]} border ${rankBorder[idx]}` : "bg-gray-700/50"}`}>
+                      <span className={idx < 3 ? rankColors[idx] : "text-gray-500"}>
+                        {idx < 3 ? rankLabel[idx] : idx + 1}
+                      </span>
+                    </div>
+                    <div className="w-8 h-8 rounded-full bg-indigo-600/20 flex items-center justify-center text-xs font-semibold text-indigo-400 flex-shrink-0">
+                      {getInitials(m.member?.displayName)}
+                    </div>
+                    <span className="flex-1 text-white text-sm font-medium">{m.member?.displayName || "Inconnu"}</span>
+                    <div className="flex items-center gap-3">
+                      <div className="text-center">
+                        <p className="text-sm font-bold text-yellow-400">{m.wins}</p>
+                        <p className="text-xs text-gray-600">victoire{m.wins > 1 ? "s" : ""}</p>
+                      </div>
+                      <div className="text-center">
+                        <p className="text-sm font-bold text-gray-300">{m.wins + m.podiums}</p>
+                        <p className="text-xs text-gray-600">podium{m.wins + m.podiums > 1 ? "s" : ""}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6">
+              <h2 className="text-sm font-semibold text-gray-400 mb-4">Récap par catégorie</h2>
+              <div className="space-y-3">
+                {results.map(({ question, sorted }, qi) => {
+                  const winner = sorted[0];
+                  const second = sorted[1];
+                  const third = sorted[2];
+                  return (
+                    <div key={qi} className="bg-gray-800 rounded-xl px-4 py-3">
+                      <p className="text-xs text-gray-500 mb-2">Q{qi + 1} — {question}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {[winner, second, third].map((entry, rank) => {
+                          if (!entry) return null;
+                          return (
+                            <div key={rank} className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${rankBg[rank]} border ${rankBorder[rank]}`}>
+                              <span className={`text-xs font-bold ${rankColors[rank]}`}>{rankLabel[rank]}</span>
+                              <span className="text-xs text-white font-medium">
+                                {entry.member?.displayName?.split(" ")[0]}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
 
         {activeTab === "results" && (
           <div className="space-y-4">
@@ -141,9 +265,7 @@ export default function Results() {
                           <div
                             key={entry.id}
                             className="flex flex-col items-center gap-2"
-                            style={{
-                              animation: `podiumRise 0.6s ease-out ${realIdx * 0.15}s both`
-                            }}
+                            style={{ animation: `podiumRise 0.6s ease-out ${realIdx * 0.15}s both` }}
                           >
                             <div className={`w-10 h-10 rounded-full ${style.bg} border ${style.border} flex items-center justify-center text-sm font-bold ${style.text}`}>
                               {initials}
@@ -158,7 +280,6 @@ export default function Results() {
                         );
                       })}
                     </div>
-
                     <div className="space-y-2 mt-4">
                       {sorted.map(({ id, pts, member }, idx) => (
                         <div key={id} className={`flex items-center gap-3 rounded-xl px-4 py-2.5 ${idx < 3 ? "bg-gray-800" : "bg-gray-800/40"}`}>
@@ -177,7 +298,6 @@ export default function Results() {
                 )}
               </div>
             ))}
-
             <style>{`
               @keyframes podiumRise {
                 from { opacity: 0; transform: translateY(30px); }
@@ -200,7 +320,6 @@ export default function Results() {
                 </button>
               ))}
             </div>
-
             <div className="bg-gray-900 rounded-2xl border border-gray-800 p-6">
               <h2 className="text-lg font-bold text-white mb-1">
                 {edition?.questions[selectedQuestion]}
