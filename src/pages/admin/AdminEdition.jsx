@@ -12,12 +12,14 @@ export default function AdminEdition() {
   const [voterIds, setVoterIds] = useState([]);
   const [newQuestion, setNewQuestion] = useState("");
   const [saving, setSaving] = useState(false);
+  const [titleDraft, setTitleDraft] = useState("");
 
   async function fetchData() {
     const edSnap = await getDoc(doc(db, "editions", editionId));
     if (!edSnap.exists()) return navigate("/admin");
     const ed = { id: edSnap.id, ...edSnap.data() };
     setEdition(ed);
+    setTitleDraft(ed.title || "");
 
     const usersSnap = await getDocs(collection(db, "users"));
     setAllUsers(usersSnap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -67,6 +69,15 @@ export default function AdminEdition() {
     await saveField("status", status);
   }
 
+  async function saveTitle() {
+    const trimmed = titleDraft.trim();
+    if (!trimmed || trimmed === edition.title) {
+      setTitleDraft(edition.title);
+      return;
+    }
+    await saveField("title", trimmed);
+  }
+
   if (!edition) return (
     <div className="min-h-screen bg-gray-950 flex items-center justify-center">
       <p className="text-gray-400">Chargement...</p>
@@ -89,8 +100,15 @@ export default function AdminEdition() {
           Retour
         </button>
 
-        <h1 className="text-2xl font-bold text-white mb-1">{edition.title}</h1>
-        <p className="text-gray-400 mb-8">Configure cette édition avant d'ouvrir les votes.</p>
+        <input
+          type="text"
+          value={titleDraft}
+          onChange={e => setTitleDraft(e.target.value)}
+          onBlur={saveTitle}
+          onKeyDown={e => e.key === "Enter" && e.target.blur()}
+          className="text-2xl font-bold text-white mb-1 bg-transparent border border-transparent hover:border-gray-700 focus:border-indigo-500 rounded-xl px-3 py-1 -mx-3 focus:outline-none transition w-full"
+        />
+        <p className="text-gray-400 mb-8 px-3">Configure cette édition avant d'ouvrir les votes.</p>
 
         <div className="space-y-6">
 

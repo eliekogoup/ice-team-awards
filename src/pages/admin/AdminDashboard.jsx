@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, getDocs, addDoc, deleteDoc, doc, getDoc } from "firebase/firestore";
+import { collection, getDocs, addDoc, deleteDoc, doc, getDoc, updateDoc } from "firebase/firestore";
 import { db } from "../../firebase";
 import { Link } from "react-router-dom";
 import Navbar from "../../components/Navbar";
@@ -10,11 +10,14 @@ export default function AdminDashboard() {
   const [creating, setCreating] = useState(false);
   const [duplicating, setDuplicating] = useState(null);
   const [newTitle, setNewTitle] = useState("");
+  const [titleDrafts, setTitleDrafts] = useState({});
 
   async function fetchEditions() {
     const snap = await getDocs(collection(db, "editions"));
-    setEditions(snap.docs.map(d => ({ id: d.id, ...d.data() }))
-      .sort((a, b) => b.createdAt?.toMillis() - a.createdAt?.toMillis()));
+    const list = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => b.createdAt?.toMillis() - a.createdAt?.toMillis());
+    setEditions(list);
+    setTitleDrafts(Object.fromEntries(list.map(e => [e.id, e.title])));
     setLoading(false);
   }
 
@@ -51,6 +54,17 @@ export default function AdminDashboard() {
     });
     setDuplicating(null);
     fetchEditions();
+  }
+
+  async function saveTitle(id) {
+    const trimmed = (titleDrafts[id] || "").trim();
+    const current = editions.find(e => e.id === id);
+    if (!trimmed || trimmed === current.title) {
+      setTitleDrafts(prev => ({ ...prev, [id]: current.title }));
+      return;
+    }
+    await updateDoc(doc(db, "editions", id), { title: trimmed });
+    setEditions(prev => prev.map(e => e.id === id ? { ...e, title: trimmed } : e));
   }
 
   async function handleDelete(id) {
@@ -108,7 +122,14 @@ export default function AdminDashboard() {
             <div key={edition.id} className="bg-gray-900 rounded-2xl border border-gray-800 p-5 flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-3 mb-1">
-                  <h2 className="text-white font-semibold">{edition.title}</h2>
+                  <input
+                    type="text"
+                    value={titleDrafts[edition.id] ?? edition.title}
+                    onChange={e => setTitleDrafts(prev => ({ ...prev, [edition.id]: e.target.value }))}
+                    onBlur={() => saveTitle(edition.id)}
+                    onKeyDown={e => e.key === "Enter" && e.target.blur()}
+                    className="text-white font-semibold bg-transparent border border-transparent hover:border-gray-700 focus:border-indigo-500 rounded-lg px-2 py-0.5 -mx-2 focus:outline-none transition"
+                  />
                   <span className={`text-xs px-2 py-1 rounded-full border ${statusColor[edition.status]}`}>
                     {statusLabel[edition.status]}
                   </span>
